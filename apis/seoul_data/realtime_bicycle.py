@@ -50,7 +50,8 @@ class RealtimeBicycle:
             items = contents.get(key_nm)
             item_cnt = items.get('list_total_count')
             item_row = items.get('row')
-            self.log.info(f'{base_url}/{start}/{end} 조회 성공, 건수: {len(item_row)}')
+            masked_url = base_url.replace(self.auth_key, '****')
+            self.log.info(f'{masked_url}/{start}/{end} 조회 성공, 건수: {len(item_row)}')
             if item_row:
                 total_rows += item_row
             if item_cnt < 1000:
