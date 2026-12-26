@@ -57,13 +57,16 @@ jobs:
         mkdir -p $DEST
         tar xzf $TMP/bundle.tar.gz -C $DEST
 
-        # permissions: owner/group ubuntu, mode 755
+        # permissions: owner/group kafka, mode 755
         cd $DEST
-        tar tzf $TMP/bundle.tar.gz | while read -r p; do chown ubuntu:ubuntu "$p"; chmod 755 "$p"; done
+        tar tzf $TMP/bundle.tar.gz | while read -r p; do chown kafka:kafka "$p"; chmod 755 "$p"; done
 
         mkdir -p $(dirname $CLEANUP)
         tar tzf $TMP/bundle.tar.gz > $CLEANUP
         rm -rf $TMP
+
+        # hooks: AfterInstall (location: deploy/after_install.sh, timeout: 120, runas: kafka)
+        timeout 120 sudo -u kafka -H bash $DEST/deploy/after_install.sh
         EOF
 
         jq -Rs --arg url "$URL" '{commands: ["URL='"'"'" + $url + "'"'"'", .]}' deploy.sh > params.json
@@ -77,7 +80,13 @@ jobs:
           --query "Command.CommandId" --output text)
         echo "CommandId: $CMD_ID"
 
-        sleep 30
+        # 모든 서버의 배포(after_install 포함)가 끝날 때까지 대기 (최대 5분)
+        for i in $(seq 1 60); do
+          sleep 5
+          STATUS=$(aws ssm list-commands --command-id "$CMD_ID" --query "Commands[0].Status" --output text)
+          case "$STATUS" in Pending|InProgress|Delayed) ;; *) break ;; esac
+        done
+        echo "status: $STATUS"
         aws ssm list-command-invocations --command-id "$CMD_ID" \
           --query "CommandInvocations[].{Instance:InstanceName,Status:Status}" --output table
 
